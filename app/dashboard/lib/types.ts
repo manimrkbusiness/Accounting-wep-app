@@ -160,6 +160,16 @@ export type Employee = {
   notes: string | null;
 };
 
+/** An individual person inside a team (employees row). Wages stay recorded against the team. */
+export type EmployeeMember = {
+  id: number;
+  trader_id: string;
+  employee_id: number;
+  name: string;
+  phone: string | null;
+  created_at: string;
+};
+
 export type Vehicle = {
   id: number;
   trader_id: string;

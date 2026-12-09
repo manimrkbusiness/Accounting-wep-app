@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../supabaseClient";
 import { useWorkspace } from "../../lib/workspace";
 import { sumBy } from "../../lib/calc";
-import { formatCurrency, formatDate, formatPurchaseId } from "../../lib/format";
-import { employeeRoles, expenseCategories, type Expense } from "../../lib/types";
+import { formatCurrency, formatDate, formatPurchaseId, getIndianPhoneValue, getStoredIndianPhone, isValidIndianPhone } from "../../lib/format";
+import { employeeRoles, expenseCategories, type EmployeeMember, type Expense } from "../../lib/types";
 import { EmptyState } from "../../components/ui";
 
 const categoryLabel = (value: string) => expenseCategories.find((c) => c.value === value)?.label ?? value;
@@ -18,6 +18,48 @@ export default function TeamDetailPage() {
   const params = useParams<{ id: string }>();
   const employeeId = Number(params?.id);
   const employee = ws.employeeById.get(employeeId);
+
+  // Individual people in this team (record-keeping; wages stay against the team).
+  const [members, setMembers] = useState<EmployeeMember[]>([]);
+  const [memberName, setMemberName] = useState("");
+  const [memberPhone, setMemberPhone] = useState("");
+
+  const loadMembers = useCallback(async () => {
+    if (!employeeId) return;
+    const { data } = await supabase.from("employee_members").select("*").eq("employee_id", employeeId).order("name");
+    setMembers((data ?? []) as EmployeeMember[]);
+  }, [employeeId]);
+
+  useEffect(() => { void loadMembers(); }, [loadMembers]);
+
+  async function addMember(event: React.FormEvent) {
+    event.preventDefault();
+    if (!ws.session || !employee) return;
+    const name = memberName.trim();
+    if (name.length < 2) { ws.fail("Enter the person's name."); return; }
+    if (memberPhone && !isValidIndianPhone(memberPhone)) { ws.fail("Enter a valid 10-digit mobile number or leave it empty."); return; }
+    ws.clearFeedback();
+    ws.setSaving(true);
+    const { error } = await supabase.from("employee_members").insert({ trader_id: ws.session.user.id, employee_id: employee.id, name, phone: memberPhone ? getStoredIndianPhone(memberPhone) : null });
+    ws.setSaving(false);
+    if (error) { ws.fail(error.message); return; }
+    setMemberName("");
+    setMemberPhone("");
+    ws.notify("Member added to the team.");
+    await loadMembers();
+  }
+
+  async function removeMember(member: EmployeeMember) {
+    if (!ws.session) return;
+    if (!window.confirm(`Remove ${member.name} from this team?`)) return;
+    ws.clearFeedback();
+    ws.setSaving(true);
+    const { error } = await supabase.from("employee_members").delete().eq("id", member.id).eq("trader_id", ws.session.user.id);
+    ws.setSaving(false);
+    if (error) { ws.fail(error.message); return; }
+    ws.notify("Member removed.");
+    await loadMembers();
+  }
 
   // This team's wage/cost entries, newest first.
   const entries = useMemo(
@@ -74,6 +116,21 @@ export default function TeamDetailPage() {
           {pending > 0 ? <button className="primary-button" disabled={ws.saving} onClick={payAll} type="button">Mark all paid</button> : null}
         </div>
         <p className="muted-text">{[roleLabel(employee.role), employee.phone, Number(employee.daily_wage) > 0 ? `${formatCurrency(Number(employee.daily_wage))} / day` : null].filter(Boolean).join("  ·  ") || "—"}</p>
+      </section>
+
+      <section className="ledger-panel">
+        <div className="panel-heading"><div><span className="eyebrow">Team members</span><h2>People in this team ({members.length})</h2></div></div>
+        <p className="muted-text">The individual workers who make up this team. Wages are still recorded against the team as a whole — this is just who is in it.</p>
+        {members.length ? <div className="card-list">
+          {members.map((member) => <article key={member.id}><div><strong>{member.name}</strong><span>{member.phone ?? "—"}</span></div><div className="row-actions"><button className="danger-button" disabled={ws.saving} onClick={() => removeMember(member)} type="button">Remove</button></div></article>)}
+        </div> : <EmptyState>No individuals added yet. Add the people who make up this team below.</EmptyState>}
+        <form className="inline-form" onSubmit={addMember}>
+          <div className="form-grid">
+            <label>Member name<input value={memberName} onChange={(event) => setMemberName(event.target.value)} placeholder="Worker's name" /></label>
+            <label>Phone <span className="optional">Optional</span><div className="phone-input"><span>{"🇮🇳 +91"}</span><input inputMode="tel" value={memberPhone} onChange={(event) => setMemberPhone(getIndianPhoneValue(event.target.value))} placeholder="10-digit mobile number" /></div></label>
+          </div>
+          <div className="row-actions"><button className="primary-button" disabled={ws.saving} type="submit">Add member</button></div>
+        </form>
       </section>
 
       <section className="calculation-panel"><dl className="calculation-list">
