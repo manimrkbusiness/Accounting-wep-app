@@ -326,9 +326,20 @@ export default function LoginPage() {
   if (!session) {
     return (
       <main className="page-shell auth-page">
+        <div className="auth-split">
+        <aside className="auth-hero">
+          <div className="auth-hero-brand"><span className="brand-mark"><Sprout size={22} strokeWidth={2.4} aria-hidden="true" /></span><strong>BIZZTRACK</strong></div>
+          <div className="auth-hero-copy"><h2>{L("Your coconut trade, fully in hand.", "உங்கள் தென்னை வியாபாரம், முழுக் கட்டுப்பாட்டில்.")}</h2><p>{L("Purchases, sales, stock, payments and profit — one private workspace for your business.", "கொள்முதல், விற்பனை, கையிருப்பு, பணம், லாபம் — உங்கள் வணிகத்திற்கான தனிப்பட்ட பணியிடம்.")}</p></div>
+          <ul className="auth-hero-points">
+            <li>{L("Record farmer purchases and lorry sales in seconds", "விவசாயி கொள்முதல், லாரி விற்பனையை நொடியில் பதிவு செய்யுங்கள்")}</li>
+            <li>{L("See net profit and ROI for any period", "எந்தக் காலத்திற்கும் நிகர லாபம் மற்றும் ROI பாருங்கள்")}</li>
+            <li>{L("Track pending payments and harvest reminders", "நிலுவைப் பணம் மற்றும் அறுவடை நினைவூட்டல்களைக் கண்காணியுங்கள்")}</li>
+          </ul>
+          <p className="auth-hero-foot">bizztrack.in</p>
+        </aside>
         <section className="auth-panel">
           <div className="auth-panel-top"><Link className="link-button" href="/">← {L("Home", "முகப்பு")}</Link><LanguageToggle /></div>
-          <div className="brand-lockup"><span className="brand-mark"><Sprout size={21} strokeWidth={2.4} aria-hidden="true" /></span><div><strong>BIZZTRACK</strong><span>{L("Farmer and trader records", "விவசாயி மற்றும் வியாபாரி பதிவுகள்")}</span></div></div>
+          <div className="brand-lockup auth-panel-brand"><span className="brand-mark"><Sprout size={21} strokeWidth={2.4} aria-hidden="true" /></span><div><strong>BIZZTRACK</strong><span>{L("Farmer and trader records", "விவசாயி மற்றும் வியாபாரி பதிவுகள்")}</span></div></div>
 
           {flow === "auth" ? <>
             <div className="auth-copy"><span className="eyebrow">{L("Private workspace", "தனிப்பட்ட பணியிடம்")}</span><h1>{mode === "signup" ? L("Create your account", "உங்கள் கணக்கை உருவாக்கவும்") : L("Welcome back", "மீண்டும் வரவேற்கிறோம்")}</h1><p>{mode === "signup" ? L("Sign up with Google, or your phone, email and password.", "Google மூலம், அல்லது தொலைபேசி, மின்னஞ்சல், கடவுச்சொல் மூலம் பதிவு செய்யுங்கள்.") : L("Sign in to continue to your private workspace.", "உங்கள் தனிப்பட்ட பணியிடத்திற்குத் தொடர உள்நுழையவும்.")}</p></div>
@@ -396,6 +407,7 @@ export default function LoginPage() {
             </form>
           </> : null}
         </section>
+        </div>
       </main>
     );
   }

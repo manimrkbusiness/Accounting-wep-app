@@ -109,6 +109,121 @@ p {
   background: radial-gradient(circle at 10% 15%, #e8f3ed 0, transparent 32%), var(--background);
 }
 
+/* Split sign-in: branded hero on the left, the form on the right. */
+.auth-split {
+  align-items: stretch;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  max-width: 940px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.auth-hero {
+  background: linear-gradient(165deg, var(--green-dark) 0%, var(--green) 100%);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 44px 36px;
+  width: 44%;
+}
+
+.auth-hero-brand {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.auth-hero-brand .brand-mark {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.auth-hero-brand strong {
+  color: #fff;
+  font-size: 0.92rem;
+  letter-spacing: 0.08em;
+}
+
+.auth-hero-copy h2 {
+  color: #fff;
+  font-size: 1.65rem;
+  line-height: 1.2;
+  margin: 0 0 10px;
+}
+
+.auth-hero-copy p {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.auth-hero-points {
+  display: grid;
+  gap: 13px;
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+}
+
+.auth-hero-points li {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.9rem;
+  padding-left: 28px;
+  position: relative;
+}
+
+.auth-hero-points li::before {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  content: "✓";
+  display: flex;
+  font-size: 0.7rem;
+  height: 19px;
+  justify-content: center;
+  left: 0;
+  position: absolute;
+  top: 1px;
+  width: 19px;
+}
+
+.auth-hero-foot {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  margin: 0;
+}
+
+.auth-split .auth-panel {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  flex: 1;
+  max-width: none;
+}
+
+.auth-panel-brand {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .auth-split {
+    flex-direction: column;
+    max-width: 520px;
+  }
+  .auth-hero {
+    display: none;
+  }
+  .auth-split .auth-panel {
+    border-radius: 16px;
+  }
+  .auth-panel-brand {
+    display: flex;
+  }
+}
+
 .auth-panel,
 .onboarding-panel {
   background: var(--surface);

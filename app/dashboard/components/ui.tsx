@@ -34,20 +34,23 @@ export function EmptyState({ children }: { children: React.ReactNode }) {
   return <p className="empty-state">{children}</p>;
 }
 
-export type PeriodPreset = "all" | "month" | "30" | "custom";
+export type PeriodPreset = "all" | "7" | "30" | "month" | "90" | "year" | "custom";
 
 export function periodToRange(preset: PeriodPreset, from: string, to: string): DateRange {
   const now = today();
   if (preset === "all") return null;
-  if (preset === "month") return { from: startOfMonth(now), to: now };
+  if (preset === "7") return { from: addDays(now, -6), to: now };
   if (preset === "30") return { from: addDays(now, -29), to: now };
+  if (preset === "month") return { from: startOfMonth(now), to: now };
+  if (preset === "90") return { from: addDays(now, -89), to: now };
+  if (preset === "year") return { from: addDays(now, -364), to: now };
   return from && to ? { from, to } : null;
 }
 
 export function PeriodPicker({ preset, from, to, onChange }: { preset: PeriodPreset; from: string; to: string; onChange: (next: { preset: PeriodPreset; from: string; to: string }) => void }) {
   return (
     <div className="filter-bar">
-      <label>Period<select value={preset} onChange={(event) => onChange({ preset: event.target.value as PeriodPreset, from, to })}><option value="all">All time</option><option value="month">This month</option><option value="30">Last 30 days</option><option value="custom">Custom dates</option></select></label>
+      <label>Period<select value={preset} onChange={(event) => onChange({ preset: event.target.value as PeriodPreset, from, to })}><option value="all">All time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="month">This month</option><option value="90">Last 90 days</option><option value="year">Last 12 months</option><option value="custom">Custom dates</option></select></label>
       {preset === "custom" ? <>
         <label>From<input type="date" value={from} onChange={(event) => onChange({ preset, from: event.target.value, to })} /></label>
         <label>To<input type="date" value={to} onChange={(event) => onChange({ preset, from, to: event.target.value })} /></label>

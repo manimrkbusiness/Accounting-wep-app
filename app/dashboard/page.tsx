@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeftRight, CalendarClock, CirclePlus, HandCoins, Package, Store, TrendingUp, Truck, Wallet } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, CirclePlus, HandCoins, Package, Percent, Store, TrendingUp, Truck, Wallet } from "lucide-react";
 import { useWorkspace } from "./lib/workspace";
 import { purchaseOutstanding, saleOutstanding, summarizeFinancials } from "./lib/calc";
 import { dueLabel, dueReminders, harvestReminders } from "./lib/reminders";
@@ -20,6 +20,11 @@ export default function DashboardPage() {
   // Profit on the coconut itself: the margin after cost of sold, wastage loss and any wasted-nut sales.
   const coconutProfit = summary.coconutMargin - summary.wastageLoss + summary.wastageSalesIncome;
 
+  // ROI for the selected period: net profit as a % of what it cost to earn it — the cost of the
+  // coconut/husk sold plus wastage loss and all expenses. "Profit per ₹100 put in."
+  const roiBase = summary.coconutCostOfSold + summary.wastageLoss + summary.huskCreditPaid + summary.huskExpenses + summary.operatingExpenses;
+  const roi = roiBase > 0 ? (summary.netProfit / roiBase) * 100 : null;
+
   // Pending money: receivables from buyers (split coconut vs husk) and payables (farmers + unpaid
   // labour/fuel/costs). The full breakdown and payment actions live on /dashboard/pending.
   const receivableCoconut = useMemo(() => ws.sales.filter((sale) => sale.sale_kind !== "husk").reduce((sum, sale) => sum + Math.max(saleOutstanding(sale, ws.cashEntries), 0), 0), [ws.sales, ws.cashEntries]);
@@ -33,14 +38,15 @@ export default function DashboardPage() {
   return (
     <div className="stack">
       <section className="welcome-band">
-        <div><span className="eyebrow">Trader overview</span><h2>Buy from farmers, sell by the load, keep every rupee tracked.</h2><p>Tap any profit below to open its sales. Pending payments shows who still owes you and who you still owe.</p></div>
+        <div><span className="eyebrow">Trader overview</span><h2>Buy from farmers, sell by the load, keep every rupee tracked.</h2><p>Pick a period to see your profit and return (ROI) for that window. Tap any profit to open its sales; Pending payments shows who still owes you and who you still owe.</p></div>
         <div className="page-actions"><Link className="primary-button" href="/dashboard/purchases/new"><CirclePlus size={18} strokeWidth={2.2} aria-hidden="true" />Record purchase</Link><Link className="secondary-button" href="/dashboard/sales/new"><Truck size={18} strokeWidth={2.2} aria-hidden="true" />Record sale</Link></div>
       </section>
 
       <PeriodPicker preset={period.preset} from={period.from} to={period.to} onChange={setPeriod} />
 
-      <section className="metrics-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+      <section className="metrics-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>
         <Metric icon={TrendingUp} label="Net profit" value={formatCurrency(summary.netProfit)} hint={`Coconut + husk profit, minus ${formatCurrency(summary.expensesTotal)} expenses. Tap for the full ledger.`} tone={summary.netProfit >= 0 ? "positive" : "negative"} href="/dashboard/ledger" />
+        <Metric icon={Percent} label="Return (ROI)" value={roi == null ? "—" : `${roi >= 0 ? "+" : ""}${roi.toFixed(1)}%`} hint={roi == null ? "No sales in this period yet." : `Net profit vs ${formatCurrency(roiBase)} spent — your return for the selected period.`} tone={roi == null ? undefined : roi >= 0 ? "positive" : "negative"} />
         <Metric icon={Truck} label="Profit from coconut" value={formatCurrency(coconutProfit)} hint="Coconut sales minus their cost. Tap for coconut sales." tone={coconutProfit >= 0 ? "positive" : "negative"} href="/dashboard/sales" />
         <Metric icon={Store} label="Profit from husk" value={formatCurrency(summary.huskProfit)} hint="Husk sales minus husk cost. Tap for husk sales." tone={summary.huskProfit >= 0 ? "positive" : "negative"} href="/dashboard/husk-sales" />
       </section>
