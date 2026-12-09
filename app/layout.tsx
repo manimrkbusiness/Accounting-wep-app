@@ -9,8 +9,17 @@ const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700", "
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://bizztrack.in"),
-  title: "BizzTrack — Coconut trading, organised",
-  description: "The simplest way for coconut traders to record purchases, stock, sales, husk and cash — and know their profit. Built for South Indian coconut traders."
+  title: "BizzTrack — Coconut Trading Software for Purchases, Stock & Profit",
+  description: "Manage coconut purchases, stock, sales, husk, expenses and payments with BizzTrack. Simple coconut trading software for traders in South India.",
+  keywords: ["coconut trading software", "coconut business management software", "coconut purchase management", "coconut stock management", "coconut trader accounting software", "coconut sales and profit tracking", "coconut trading software Tamil Nadu"],
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "https://bizztrack.in/",
+    siteName: "BizzTrack",
+    title: "BizzTrack — Coconut Trading Software for Purchases, Stock & Profit",
+    description: "Manage coconut purchases, stock, sales, husk, expenses and payments with BizzTrack. Simple coconut trading software for traders in South India."
+  }
 };
 
 export default function RootLayout({
