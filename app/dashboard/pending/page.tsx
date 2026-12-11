@@ -7,7 +7,7 @@ import { supabase } from "../../supabaseClient";
 import { useWorkspace } from "../lib/workspace";
 import { purchaseOutstanding, saleOutstanding, statusForBalance } from "../lib/calc";
 import { formatCurrency, formatDate, formatPurchaseId, formatSaleId, today, toNumber } from "../lib/format";
-import { cashMethods, expenseCategories, type CashMethod, type Expense, type Purchase, type Sale } from "../lib/types";
+import { cashMethods, expenseCategories, type CashMethod, type Expense, type LaborAdvance, type Purchase, type Sale } from "../lib/types";
 import { EmptyState, Panel } from "../components/ui";
 
 type PayTarget = { type: "buyer"; sale: Sale } | { type: "farmer"; purchase: Purchase };
@@ -21,8 +21,16 @@ export default function PendingPaymentsPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [pay, setPay] = useState<PayTarget | null>(null);
   const [payForm, setPayForm] = useState<{ amount: string; method: CashMethod; date: string }>({ amount: "", method: "cash", date: today() });
+  // Advances: `advanceRow` = expense id whose inline "give advance" form is open; `giveOpen` = the panel's standalone form.
+  const [advanceRow, setAdvanceRow] = useState<number | null>(null);
+  const [giveOpen, setGiveOpen] = useState(false);
+  const [giveEmp, setGiveEmp] = useState<number | "">("");
+  const [advanceForm, setAdvanceForm] = useState<{ amount: string; note: string; date: string }>({ amount: "", note: "", date: today() });
+  const [settleEmp, setSettleEmp] = useState<number | null>(null);
+  const [settleAmount, setSettleAmount] = useState("");
 
-  const toggle = (key: string) => { setOpen((current) => (current === key ? null : key)); setPay(null); };
+  const closeAdvanceForms = () => { setAdvanceRow(null); setGiveOpen(false); setSettleEmp(null); };
+  const toggle = (key: string) => { setOpen((current) => (current === key ? null : key)); setPay(null); closeAdvanceForms(); };
 
   // Receivables: unpaid sale balances (coconut + husk), grouped by buyer.
   const receivables = useMemo(() => {
@@ -78,6 +86,47 @@ export default function PendingPaymentsPage() {
   const expenseTotal = expensePayables.reduce((sum, group) => sum + group.total, 0);
   const payableTotal = farmerTotal + expenseTotal;
 
+  const harvestingEntryById = useMemo(() => new Map(ws.harvestingEntries.map((entry) => [entry.id, entry])), [ws.harvestingEntries]);
+
+  // The farmer and location the work/load was done for, so a wage line reads "whose job was this".
+  const laborContext = (expense: Expense): string | null => {
+    let farmerId: number | null = null;
+    let locationId: number | null = null;
+    if (expense.purchase_id) {
+      const purchase = ws.purchaseById.get(expense.purchase_id);
+      if (purchase) { farmerId = purchase.farmer_id; locationId = purchase.location_id; }
+    } else if (expense.harvesting_entry_id) {
+      const entry = harvestingEntryById.get(expense.harvesting_entry_id);
+      if (entry) { farmerId = entry.farmer_id; locationId = entry.location_id; }
+    }
+    const parts: string[] = [];
+    const farmer = farmerId ? ws.farmerById.get(farmerId) : null;
+    if (farmer) parts.push(farmer.name);
+    const location = locationId ? ws.locationById.get(locationId) : null;
+    if (location) parts.push(location.city ? `${location.location_name}, ${location.city}` : location.location_name);
+    return parts.length ? parts.join(" · ") : null;
+  };
+
+  // Advances given to teams, grouped per employee. Outstanding = given - settled (what is still to be tallied back).
+  const advanceByEmployee = useMemo(() => {
+    const map = new Map<number, { given: number; settled: number; outstanding: number; rows: LaborAdvance[] }>();
+    ws.laborAdvances.forEach((advance) => {
+      const group = map.get(advance.employee_id) ?? { given: 0, settled: 0, outstanding: 0, rows: [] };
+      group.given += Number(advance.amount);
+      group.settled += Number(advance.settled_amount);
+      group.outstanding += Number(advance.amount) - Number(advance.settled_amount);
+      group.rows.push(advance);
+      map.set(advance.employee_id, group);
+    });
+    return map;
+  }, [ws.laborAdvances]);
+  const outstandingAdvances = Array.from(advanceByEmployee.entries())
+    .filter(([, group]) => group.outstanding > 0.005)
+    .map(([employeeId, group]) => ({ employeeId, ...group }))
+    .sort((a, b) => b.outstanding - a.outstanding);
+  const advanceOutstandingTotal = outstandingAdvances.reduce((sum, group) => sum + group.outstanding, 0);
+  const laborEmployees = ws.employees.filter((employee) => employee.active).sort((a, b) => a.name.localeCompare(b.name));
+
   function startPay(target: PayTarget, due: number) {
     setPay(target);
     setPayForm({ amount: String(Math.round(due * 100) / 100), method: "cash", date: today() });
@@ -127,6 +176,70 @@ export default function PendingPaymentsPage() {
     ws.setSaving(false);
     if (error) { ws.fail(error.message); return; }
     ws.notify(ids.length > 1 ? `Marked ${ids.length} ${label} wages paid.` : `Marked paid.`);
+    await ws.refresh();
+  }
+
+  function startGive(employeeId: number, fromRow: number | null) {
+    setPay(null);
+    setSettleEmp(null);
+    setAdvanceRow(fromRow);
+    setGiveOpen(fromRow === null);
+    setGiveEmp(employeeId);
+    setAdvanceForm({ amount: "", note: "", date: today() });
+  }
+
+  async function giveAdvance(employeeId: number) {
+    if (!ws.session) return;
+    const amount = toNumber(advanceForm.amount);
+    if (!employeeId) { ws.fail("Choose the team the advance is for."); return; }
+    if (amount <= 0) { ws.fail("Enter the advance amount."); return; }
+    ws.clearFeedback();
+    ws.setSaving(true);
+    const { error } = await supabase.from("labor_advances").insert({ trader_id: ws.session.user.id, employee_id: employeeId, amount, note: advanceForm.note.trim() || null, advance_date: advanceForm.date });
+    ws.setSaving(false);
+    if (error) { ws.fail(error.message); return; }
+    closeAdvanceForms();
+    ws.notify(`Recorded ${formatCurrency(amount)} advance to ${ws.employeeById.get(employeeId)?.name ?? "the team"}.`);
+    await ws.refresh();
+  }
+
+  function startSettle(employeeId: number, outstanding: number) {
+    setPay(null);
+    setAdvanceRow(null);
+    setGiveOpen(false);
+    setSettleEmp(employeeId);
+    setSettleAmount(String(Math.round(outstanding * 100) / 100));
+  }
+
+  // Tally an advance against a later payment: reduce the outstanding, oldest advance first.
+  async function settleAdvance(employeeId: number) {
+    if (!ws.session) return;
+    const group = advanceByEmployee.get(employeeId);
+    if (!group) return;
+    const amount = toNumber(settleAmount);
+    if (amount <= 0) { ws.fail("Enter the amount to tally."); return; }
+    if (amount > group.outstanding + 0.005) { ws.fail(`Only ${formatCurrency(group.outstanding)} advance is outstanding for this team.`); return; }
+    const updates: Array<{ id: number; settled_amount: number }> = [];
+    let remaining = amount;
+    [...group.rows]
+      .sort((a, b) => a.advance_date.localeCompare(b.advance_date) || a.id - b.id)
+      .forEach((row) => {
+        if (remaining <= 0.005) return;
+        const openOnRow = Number(row.amount) - Number(row.settled_amount);
+        if (openOnRow <= 0.005) return;
+        const apply = Math.min(openOnRow, remaining);
+        updates.push({ id: row.id, settled_amount: Math.round((Number(row.settled_amount) + apply) * 100) / 100 });
+        remaining -= apply;
+      });
+    ws.clearFeedback();
+    ws.setSaving(true);
+    for (const update of updates) {
+      const { error } = await supabase.from("labor_advances").update({ settled_amount: update.settled_amount }).eq("id", update.id).eq("trader_id", ws.session.user.id);
+      if (error) { ws.setSaving(false); ws.fail(error.message); return; }
+    }
+    ws.setSaving(false);
+    closeAdvanceForms();
+    ws.notify(`Tallied ${formatCurrency(amount)} from ${ws.employeeById.get(employeeId)?.name ?? "the team"}'s advance.`);
     await ws.refresh();
   }
 
@@ -196,29 +309,75 @@ export default function PendingPaymentsPage() {
           </Panel>
 
           <Panel eyebrow="Pending payables" title={`Laborers & teams${laborGroups.reduce((sum, group) => sum + group.total, 0) > 0 ? ` — ${formatCurrency(laborGroups.reduce((sum, group) => sum + group.total, 0))}` : ""}`}>
-            {laborGroups.length ? <div className="pending-groups">{laborGroups.map((group) => renderExpenseGroup(group))}</div> : <EmptyState>No labor wages pending. Harvesting, dehusking and loading wages appear here until paid.</EmptyState>}
-            <p className="field-hint">Each category lists the unpaid wages per team. Marking one paid is the same as &ldquo;Mark paid&rdquo; on the team and harvesting pages.</p>
+            {laborGroups.length ? <div className="pending-groups">{laborGroups.map((group) => renderExpenseGroup(group, true))}</div> : <EmptyState>No labor wages pending. Harvesting, dehusking and loading wages appear here until paid.</EmptyState>}
+            <p className="field-hint">Each wage shows the team and the farmer &amp; location the work was done for. Marking one paid is the same as &ldquo;Mark paid&rdquo; on the team and harvesting pages. Use &ldquo;+ Advance&rdquo; to give a team extra money on top of a wage.</p>
+          </Panel>
+
+          <Panel eyebrow="Advances" title={`Advances given to teams${advanceOutstandingTotal > 0 ? ` — ${formatCurrency(advanceOutstandingTotal)} to recover` : ""}`} action={<button className="secondary-button" disabled={ws.saving} onClick={() => (giveOpen ? closeAdvanceForms() : startGive(laborEmployees[0]?.id ?? 0, null))} type="button">{giveOpen ? "Close" : "Give advance"}</button>}>
+            {giveOpen ? <div className="inline-form">
+              <div className="form-grid">
+                <label>Team / worker<select value={giveEmp} onChange={(event) => setGiveEmp(event.target.value ? Number(event.target.value) : "")}>{laborEmployees.length ? laborEmployees.map((emp) => <option key={emp.id} value={emp.id}>{emp.name}</option>) : <option value="">No teams yet</option>}</select></label>
+                <label>Advance amount (INR)<input type="number" min="0" step="0.01" value={advanceForm.amount} onChange={(event) => setAdvanceForm((current) => ({ ...current, amount: event.target.value }))} /></label>
+                <label>Date<input type="date" value={advanceForm.date} onChange={(event) => setAdvanceForm((current) => ({ ...current, date: event.target.value }))} /></label>
+                <label style={{ gridColumn: "1 / -1" }}>Note — what is this advance for<input value={advanceForm.note} onChange={(event) => setAdvanceForm((current) => ({ ...current, note: event.target.value }))} placeholder="e.g. family help, adjust from next wage" /></label>
+              </div>
+              <div className="row-actions"><button className="primary-button" disabled={ws.saving} onClick={() => giveAdvance(typeof giveEmp === "number" ? giveEmp : 0)} type="button">Save advance</button><button className="link-button" onClick={closeAdvanceForms} type="button">Cancel</button></div>
+            </div> : null}
+            {outstandingAdvances.length ? <div className="pending-groups">{outstandingAdvances.map((group) => {
+              const name = ws.employeeById.get(group.employeeId)?.name ?? "Team";
+              return <div className="pending-group" key={`adv:${group.employeeId}`}>
+                <div className="pending-group-head" style={{ cursor: "default" }}><span className="pending-name"><strong>{name}</strong><span className="muted-text">Given {formatCurrency(group.given)} · tallied {formatCurrency(group.settled)}</span></span><strong className="balance-cell">{formatCurrency(group.outstanding)}</strong></div>
+                <div className="pending-rows">
+                  {group.rows.filter((row) => Number(row.amount) - Number(row.settled_amount) > 0.005).map((row) => <div className="pending-row" key={row.id}>
+                    <div className="pending-row-main"><span className="muted-text">{formatDate(row.advance_date)}{row.note ? ` · ${row.note}` : ""}</span></div>
+                    <span className="balance-cell">{formatCurrency(Number(row.amount) - Number(row.settled_amount))}</span>
+                  </div>)}
+                  {settleEmp === group.employeeId ? <div className="inline-form pending-pay">
+                    <div className="form-grid"><label>Amount to tally (INR)<input type="number" min="0" step="0.01" value={settleAmount} onChange={(event) => setSettleAmount(event.target.value)} autoFocus /></label></div>
+                    <div className="row-actions"><button className="primary-button" disabled={ws.saving} onClick={() => settleAdvance(group.employeeId)} type="button">Tally advance</button><button className="link-button" onClick={closeAdvanceForms} type="button">Cancel</button></div>
+                  </div> : <div className="pending-row pending-row-actions"><button className="secondary-button" disabled={ws.saving} onClick={() => startSettle(group.employeeId, group.outstanding)} type="button">Tally against a payment</button></div>}
+                </div>
+              </div>;
+            })}</div> : <EmptyState>No advances to recover. Use &ldquo;Give advance&rdquo; here, or &ldquo;+ Advance&rdquo; on a wage, when you pay a team extra to adjust later.</EmptyState>}
+            <p className="field-hint">An advance is money you give a team on top of their wage — it is not counted as a business cost. When you deduct it from a later payment, tally it here and the outstanding drops.</p>
           </Panel>
 
           <Panel eyebrow="Pending payables" title={`Fuel & other costs${otherGroups.reduce((sum, group) => sum + group.total, 0) > 0 ? ` — ${formatCurrency(otherGroups.reduce((sum, group) => sum + group.total, 0))}` : ""}`}>
-            {otherGroups.length ? <div className="pending-groups">{otherGroups.map((group) => renderExpenseGroup(group))}</div> : <EmptyState>No fuel, transport or other costs pending. Add a fuel line on a sale and it appears here until paid.</EmptyState>}
+            {otherGroups.length ? <div className="pending-groups">{otherGroups.map((group) => renderExpenseGroup(group, false))}</div> : <EmptyState>No fuel, transport or other costs pending. Add a fuel line on a sale and it appears here until paid.</EmptyState>}
           </Panel>
         </div>
       )}
     </div>
   );
 
-  function renderExpenseGroup(group: { category: string; label: string; total: number; items: Expense[] }) {
+  function renderAdvanceForm(employeeId: number) {
+    return <div className="inline-form pending-pay">
+      <div className="form-grid">
+        <label>Advance amount (INR)<input type="number" min="0" step="0.01" value={advanceForm.amount} onChange={(event) => setAdvanceForm((current) => ({ ...current, amount: event.target.value }))} autoFocus /></label>
+        <label>Date<input type="date" value={advanceForm.date} onChange={(event) => setAdvanceForm((current) => ({ ...current, date: event.target.value }))} /></label>
+        <label style={{ gridColumn: "1 / -1" }}>Note — what is this advance for<input value={advanceForm.note} onChange={(event) => setAdvanceForm((current) => ({ ...current, note: event.target.value }))} placeholder="e.g. family help, adjust from next wage" /></label>
+      </div>
+      <div className="row-actions"><button className="primary-button" disabled={ws.saving} onClick={() => giveAdvance(employeeId)} type="button">Save advance</button><button className="link-button" onClick={closeAdvanceForms} type="button">Cancel</button></div>
+    </div>;
+  }
+
+  function renderExpenseGroup(group: { category: string; label: string; total: number; items: Expense[] }, isLabor: boolean) {
     const key = `cat:${group.category}`;
     return <div className="pending-group" key={key}>
       <button className="pending-group-head" onClick={() => toggle(key)} type="button"><span className="pending-caret" aria-hidden="true">{open === key ? "▾" : "▸"}</span><span className="pending-name"><strong>{group.label}</strong><span className="muted-text">{group.items.length} unpaid</span></span><strong className="balance-cell">{formatCurrency(group.total)}</strong></button>
       {open === key ? <div className="pending-rows">
         <div className="pending-row pending-row-actions"><button className="secondary-button" disabled={ws.saving} onClick={() => markPaid(group.items.map((item) => item.id), group.label)} type="button">Mark all paid ({formatCurrency(group.total)})</button></div>
-        {group.items.map((expense) => <div className="pending-row" key={expense.id}>
-          <div className="pending-row-main"><strong>{expenseWho(expense)}</strong><span className="muted-text">{formatDate(expense.expense_date)}{expenseLink(expense) ? ` · ${expenseLink(expense)}` : ""}</span></div>
-          <span className="balance-cell">{formatCurrency(Number(expense.amount))}</span>
-          <button className="primary-button" disabled={ws.saving} onClick={() => markPaid([expense.id], group.label)} type="button">Mark paid</button>
-        </div>)}
+        {group.items.map((expense) => {
+          const detail = [isLabor ? laborContext(expense) : null, formatDate(expense.expense_date), expenseLink(expense) || null].filter(Boolean).join(" · ");
+          const canAdvance = isLabor && !!expense.employee_id;
+          return <div className="pending-row" key={expense.id}>
+            <div className="pending-row-main"><strong>{expenseWho(expense)}</strong><span className="muted-text">{detail}</span></div>
+            <span className="balance-cell">{formatCurrency(Number(expense.amount))}</span>
+            {advanceRow === expense.id ? null : <button className="primary-button" disabled={ws.saving} onClick={() => markPaid([expense.id], group.label)} type="button">Mark paid</button>}
+            {canAdvance && advanceRow !== expense.id ? <button className="secondary-button" disabled={ws.saving} onClick={() => startGive(expense.employee_id as number, expense.id)} type="button">+ Advance</button> : null}
+            {advanceRow === expense.id ? renderAdvanceForm(expense.employee_id as number) : null}
+          </div>;
+        })}
       </div> : null}
     </div>;
   }

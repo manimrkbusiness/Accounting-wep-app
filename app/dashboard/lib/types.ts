@@ -322,6 +322,19 @@ export type Expense = {
   created_at: string;
 };
 
+/** Advance paid to a labor team (employee), recoverable by tallying against future wages. Not a profit expense. */
+export type LaborAdvance = {
+  id: number;
+  trader_id: string;
+  employee_id: number;
+  amount: number;
+  note: string | null;
+  advance_date: string;
+  /** How much of this advance has been tallied/recovered so far. Outstanding = amount - settled_amount. */
+  settled_amount: number;
+  created_at: string;
+};
+
 export type HarvestingTeam = {
   id: number;
   trader_id: string;

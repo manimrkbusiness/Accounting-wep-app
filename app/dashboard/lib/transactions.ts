@@ -1,9 +1,9 @@
-import type { Buyer, CashEntry, Employee, Expense, Farmer, Purchase, Sale } from "./types";
+import type { Buyer, CashEntry, Employee, Expense, Farmer, LaborAdvance, Purchase, Sale } from "./types";
 import { cashKinds, cashMethods, expenseCategories } from "./types";
 import { formatPurchaseId, formatSaleId } from "./format";
 import { inRange, type DateRange } from "./calc";
 
-export type TransactionKind = "purchase_advance" | "farmer_payment" | "sale_advance" | "buyer_receipt" | "expense" | CashEntry["kind"];
+export type TransactionKind = "purchase_advance" | "farmer_payment" | "sale_advance" | "buyer_receipt" | "expense" | "labor_advance" | CashEntry["kind"];
 
 export type Transaction = {
   key: string;
@@ -28,6 +28,7 @@ export const transactionKinds: Array<{ value: TransactionKind; label: string; di
   { value: "other_income", label: "Other income", direction: "in" },
   { value: "purchase_advance", label: "Advance to farmer", direction: "out" },
   { value: "farmer_payment", label: "Payment to farmer", direction: "out" },
+  { value: "labor_advance", label: "Advance to team", direction: "out" },
   { value: "expense", label: "Expense", direction: "out" },
   { value: "capital_out", label: "Capital withdrawn", direction: "out" },
   { value: "other_expense", label: "Other payment", direction: "out" }
@@ -41,8 +42,9 @@ export function buildTransactions(args: {
   farmerById: Map<number, Farmer>;
   buyerById: Map<number, Buyer>;
   employeeById: Map<number, Employee>;
+  laborAdvances?: LaborAdvance[];
 }): Transaction[] {
-  const { purchases, sales, expenses, cashEntries, farmerById, buyerById, employeeById } = args;
+  const { purchases, sales, expenses, cashEntries, farmerById, buyerById, employeeById, laborAdvances = [] } = args;
   const rows: Transaction[] = [];
   const methodLabel = (value: string) => cashMethods.find((item) => item.value === value)?.label ?? value;
 
@@ -99,6 +101,23 @@ export function buildTransactions(args: {
       method: null,
       description: expense.description,
       order: expense.id
+    });
+  });
+
+  laborAdvances.forEach((advance) => {
+    rows.push({
+      key: `labor-advance-${advance.id}`,
+      date: advance.advance_date,
+      direction: "out",
+      kind: "labor_advance",
+      label: "Advance to team",
+      amount: Number(advance.amount),
+      counterparty: employeeById.get(advance.employee_id)?.name ?? "Team",
+      reference: null,
+      href: "/dashboard/pending?tab=payables",
+      method: null,
+      description: advance.note,
+      order: advance.id
     });
   });
 

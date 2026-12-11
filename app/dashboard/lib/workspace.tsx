@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../../supabaseClient";
-import type { Buyer, CashEntry, Employee, Expense, Farmer, FarmerLocation, HarvestingEntry, HarvestingTeam, HarvestingTeamMember, HuskSaleItem, Profile, Purchase, Sale, SaleItem, StockEntry, StockEntryItem, StockWastage, TraderSettings, Vehicle, WastageSale, WastageSaleItem } from "./types";
+import type { Buyer, CashEntry, Employee, Expense, Farmer, FarmerLocation, HarvestingEntry, HarvestingTeam, HarvestingTeamMember, HuskSaleItem, LaborAdvance, Profile, Purchase, Sale, SaleItem, StockEntry, StockEntryItem, StockWastage, TraderSettings, Vehicle, WastageSale, WastageSaleItem } from "./types";
 import { buildHuskMap, buildStockMap, type HuskInfo, type StockInfo } from "./calc";
 import { friendlyError } from "./errors";
 
@@ -30,6 +30,7 @@ type WorkspaceData = {
   cashEntries: CashEntry[];
   wastageSales: WastageSale[];
   wastageSaleItems: WastageSaleItem[];
+  laborAdvances: LaborAdvance[];
 };
 
 const emptyData: WorkspaceData = {
@@ -52,7 +53,8 @@ const emptyData: WorkspaceData = {
   expenses: [],
   cashEntries: [],
   wastageSales: [],
-  wastageSaleItems: []
+  wastageSaleItems: [],
+  laborAdvances: []
 };
 
 export type Workspace = WorkspaceData & {
@@ -141,6 +143,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     if (failed?.error) {
       setError(friendlyError(failed.error.message));
     } else {
+      // Loaded separately and guarded: a trader whose database predates the labor_advances table
+      // still gets a working dashboard (advances simply show as empty until the migration is applied).
+      let laborAdvances: LaborAdvance[] = [];
+      const advancesResult = await supabase.from("labor_advances").select("*").order("advance_date", { ascending: false }).order("id", { ascending: false });
+      if (!advancesResult.error) laborAdvances = (advancesResult.data ?? []) as LaborAdvance[];
       setData({
         farmers: (farmers.data ?? []) as Farmer[],
         locations: (locations.data ?? []) as FarmerLocation[],
@@ -161,7 +168,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         expenses: (expenses.data ?? []) as Expense[],
         cashEntries: (cashEntries.data ?? []) as CashEntry[],
         wastageSales: (wastageSales.data ?? []) as WastageSale[],
-        wastageSaleItems: (wastageSaleItems.data ?? []) as WastageSaleItem[]
+        wastageSaleItems: (wastageSaleItems.data ?? []) as WastageSaleItem[],
+        laborAdvances
       });
     }
     setStatus("ready");

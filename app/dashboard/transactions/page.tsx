@@ -9,15 +9,15 @@ import { bucketTransactions, buildTransactions, transactionKinds, type Transacti
 import { formatCurrency, formatDate, today } from "../lib/format";
 import { EmptyState, KeyValueList, Metric, Panel, PeriodPicker, periodToRange, type PeriodPreset } from "../components/ui";
 
-export default function TransactionsPage() {
+export function LedgerView({ initialPreset = "month", heading, intro }: { initialPreset?: PeriodPreset; heading?: string; intro?: string } = {}) {
   const ws = useWorkspace();
-  const [period, setPeriod] = useState<{ preset: PeriodPreset; from: string; to: string }>({ preset: "month", from: "", to: today() });
+  const [period, setPeriod] = useState<{ preset: PeriodPreset; from: string; to: string }>({ preset: initialPreset, from: "", to: today() });
   const [direction, setDirection] = useState<"all" | "in" | "out">("all");
   const [kind, setKind] = useState<"" | TransactionKind>("");
   const [search, setSearch] = useState("");
   const range = periodToRange(period.preset, period.from, period.to);
 
-  const allTransactions = useMemo(() => buildTransactions({ purchases: ws.purchases, sales: ws.sales, expenses: ws.expenses, cashEntries: ws.cashEntries, farmerById: ws.farmerById, buyerById: ws.buyerById, employeeById: ws.employeeById }), [ws.purchases, ws.sales, ws.expenses, ws.cashEntries, ws.farmerById, ws.buyerById, ws.employeeById]);
+  const allTransactions = useMemo(() => buildTransactions({ purchases: ws.purchases, sales: ws.sales, expenses: ws.expenses, cashEntries: ws.cashEntries, farmerById: ws.farmerById, buyerById: ws.buyerById, employeeById: ws.employeeById, laborAdvances: ws.laborAdvances }), [ws.purchases, ws.sales, ws.expenses, ws.cashEntries, ws.farmerById, ws.buyerById, ws.employeeById, ws.laborAdvances]);
   const periodTransactions = useMemo(() => allTransactions.filter((row) => inRange(row.date, range)), [allTransactions, range]);
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -70,6 +70,7 @@ export default function TransactionsPage() {
 
   return (
     <div className="stack">
+      {heading ? <section className="welcome-band"><div><span className="eyebrow">Ledger</span><h2>{heading}</h2>{intro ? <p>{intro}</p> : null}</div></section> : null}
       <section className="metrics-grid wide">
         <Metric icon={ArrowDownToLine} label="Money in" value={formatCurrency(moneyIn)} hint={range ? `${formatDate(range.from)} to ${formatDate(range.to)}` : "All time"} tone="positive" />
         <Metric icon={ArrowUpFromLine} label="Money out" value={formatCurrency(moneyOut)} hint={`${periodTransactions.length} transactions in this period`} tone="negative" />
@@ -102,6 +103,10 @@ export default function TransactionsPage() {
       </section>
     </div>
   );
+}
+
+export default function TransactionsPage() {
+  return <LedgerView />;
 }
 
 function GroupRows({ group, runningByKey }: { group: { date: string; moneyIn: number; moneyOut: number; items: ReturnType<typeof buildTransactions> }; runningByKey: Map<string, number> }) {
