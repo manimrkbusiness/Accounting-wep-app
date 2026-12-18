@@ -17,8 +17,12 @@ export default function DashboardPage() {
 
   const summary = useMemo(() => summarizeFinancials({ purchases: ws.purchases, sales: ws.sales, saleItems: ws.saleItems, expenses: ws.expenses, cashEntries: ws.cashEntries, range, stockEntries: ws.stockEntries, stockEntryItems: ws.stockEntryItems, stockWastage: ws.stockWastage, wastageSales: ws.wastageSales }), [ws.purchases, ws.sales, ws.saleItems, ws.expenses, ws.cashEntries, range, ws.stockEntries, ws.stockEntryItems, ws.stockWastage, ws.wastageSales]);
 
-  // Profit on the coconut itself: the margin after cost of sold, wastage loss and any wasted-nut sales.
-  const coconutProfit = summary.coconutMargin - summary.wastageLoss + summary.wastageSalesIncome;
+  // Profit on the coconut side, AFTER the trader's own costs. The coconut margin (sale value minus
+  // the farmer's coconut price) still has your labour, diesel, loading and other non-husk spending
+  // sitting inside it — that money is owed to the work teams and vendors, so it must be debited, not
+  // counted as profit. operatingExpenses is every non-husk cost in the period; subtracting it makes
+  // this a true coconut profit and makes "coconut profit + husk profit = net profit".
+  const coconutProfit = summary.coconutMargin - summary.wastageLoss + summary.wastageSalesIncome - summary.operatingExpenses;
 
   // ROI for the selected period: net profit as a % of what it cost to earn it — the cost of the
   // coconut/husk sold plus wastage loss and all expenses. "Profit per ₹100 put in."
@@ -45,9 +49,9 @@ export default function DashboardPage() {
       <PeriodPicker preset={period.preset} from={period.from} to={period.to} onChange={setPeriod} />
 
       <section className="metrics-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>
-        <Metric icon={TrendingUp} label="Net profit" value={formatCurrency(summary.netProfit)} hint={`Coconut + husk profit, minus ${formatCurrency(summary.expensesTotal)} expenses. Tap for the full ledger.`} tone={summary.netProfit >= 0 ? "positive" : "negative"} href="/dashboard/ledger" />
+        <Metric icon={TrendingUp} label="Net profit" value={formatCurrency(summary.netProfit)} hint={`Coconut profit plus husk profit — already after ${formatCurrency(summary.expensesTotal)} of labour, diesel and other costs. Tap for the full ledger.`} tone={summary.netProfit >= 0 ? "positive" : "negative"} href="/dashboard/ledger" />
         <Metric icon={Percent} label="Return (ROI)" value={roi == null ? "—" : `${roi >= 0 ? "+" : ""}${roi.toFixed(1)}%`} hint={roi == null ? "No sales in this period yet." : `Net profit vs ${formatCurrency(roiBase)} spent — your return for the selected period.`} tone={roi == null ? undefined : roi >= 0 ? "positive" : "negative"} />
-        <Metric icon={Truck} label="Profit from coconut" value={formatCurrency(coconutProfit)} hint="Coconut sales minus their cost. Tap for coconut sales." tone={coconutProfit >= 0 ? "positive" : "negative"} href="/dashboard/sales" />
+        <Metric icon={Truck} label="Profit from coconut" value={formatCurrency(coconutProfit)} hint="Coconut sales minus the farmer's price and your labour, diesel and other costs. Tap for coconut sales." tone={coconutProfit >= 0 ? "positive" : "negative"} href="/dashboard/sales" />
         <Metric icon={Store} label="Profit from husk" value={formatCurrency(summary.huskProfit)} hint="Husk sales minus husk cost. Tap for husk sales." tone={summary.huskProfit >= 0 ? "positive" : "negative"} href="/dashboard/husk-sales" />
       </section>
 

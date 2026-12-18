@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { CirclePlus } from "lucide-react";
 import { supabase } from "../../supabaseClient";
 import { useWorkspace } from "../lib/workspace";
-import { paidToFarmer, purchaseOutstanding, purchaseStatusWithout, statusForBalance } from "../lib/calc";
+import { laborCostByPurchase, laborPerPieceOf, paidToFarmer, purchaseOutstanding, purchaseStatusWithout, statusForBalance } from "../lib/calc";
 import { formatAmountInput, formatCurrency, formatDate, formatNumber, formatPurchaseId, parseAmountInput, today, toNumber } from "../lib/format";
 import { cashMethods, type CashEntry, type CashMethod, type Farmer, type FarmerLocation, type Purchase } from "../lib/types";
 import { downloadPurchasePdf } from "../lib/pdf";
@@ -56,16 +56,8 @@ export default function PurchasesPage() {
   // and each purchase's cost (farmer payable per piece + stock dehusking + the dehusking/harvesting
   // wages you pay the teams, allocated per piece) is subtracted.
   const coconutPnlByPurchase = useMemo(() => {
-    const laborTotal = new Map<number, number>();
-    const harvestToPurchase = new Map<number, number>();
-    ws.harvestingEntries.forEach((entry) => { if (entry.purchase_id != null) harvestToPurchase.set(entry.id, entry.purchase_id); });
-    ws.expenses.forEach((expense) => {
-      if (expense.category !== "dehusking_labor" && expense.category !== "harvesting_labor") return;
-      const purchaseId = expense.purchase_id ?? (expense.harvesting_entry_id != null ? harvestToPurchase.get(expense.harvesting_entry_id) : undefined);
-      if (purchaseId == null) return;
-      laborTotal.set(purchaseId, (laborTotal.get(purchaseId) ?? 0) + Number(expense.amount));
-    });
-    const laborPerPiece = (purchaseId: number) => { const pcs = Number(ws.purchaseById.get(purchaseId)?.coconut_quantity) || 0; return pcs > 0 ? (laborTotal.get(purchaseId) ?? 0) / pcs : 0; };
+    const laborTotal = laborCostByPurchase(ws.expenses, ws.harvestingEntries);
+    const laborPerPiece = (purchaseId: number) => laborPerPieceOf(purchaseId, laborTotal, ws.purchaseById);
     const map = new Map<number, { pieces: number; revenue: number; cost: number; pnl: number }>();
     ws.sales.filter((sale) => sale.sale_kind === "coconut").forEach((sale) => {
       const items = ws.saleItems.filter((item) => item.sale_id === sale.id);

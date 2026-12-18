@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { CirclePlus } from "lucide-react";
 import { supabase } from "../../supabaseClient";
 import { useWorkspace } from "../lib/workspace";
-import { allocationCost, receivedFromBuyer, saleOutstanding, saleStatusWithout, statusForBalance } from "../lib/calc";
+import { allocationCost, laborCostByPurchase, laborPerPieceOf, receivedFromBuyer, saleOutstanding, saleStatusWithout, statusForBalance } from "../lib/calc";
 import { formatCurrency, formatDate, formatNumber, formatPurchaseId, formatSaleId, today, toNumber } from "../lib/format";
 import { cashMethods, type CashEntry, type CashMethod, type Sale, type SaleKind } from "../lib/types";
 import { downloadSalePdf } from "../lib/pdf";
@@ -41,6 +41,10 @@ export function SalesHistory({ forcedKind, heading }: { forcedKind?: SaleKind; h
     ws.huskSaleItems.forEach((item) => map.set(item.sale_id, [...(map.get(item.sale_id) ?? []), item]));
     return map;
   }, [ws.huskSaleItems]);
+
+  // Dehusking + harvesting wages owed per purchase — the trader's own labour, which must be debited
+  // from a coconut sale's margin (allocated to the pieces sold), same as the per-purchase P&L does.
+  const laborTotalByPurchase = useMemo(() => laborCostByPurchase(ws.expenses, ws.harvestingEntries), [ws.expenses, ws.harvestingEntries]);
 
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -140,7 +144,9 @@ export function SalesHistory({ forcedKind, heading }: { forcedKind?: SaleKind; h
           const unit = sale.unit === "kg" ? "kg" : sale.unit === "piece" ? "pieces" : "loads";
           const costBasis = allocationCost(items, ws.stock);
           const stockDehusking = items.reduce((sum, item) => sum + Number(item.quantity_pieces) * (ws.stock.get(item.purchase_id)?.dehuskingCostPerPiece ?? 0), 0);
-          const totalSpending = costBasis + stockDehusking;
+          // Dehusking/harvesting wages for the sold pieces — your labour, debited from the margin.
+          const laborSpending = items.reduce((sum, item) => sum + Number(item.quantity_pieces) * laborPerPieceOf(item.purchase_id, laborTotalByPurchase, ws.purchaseById), 0);
+          const totalSpending = costBasis + stockDehusking + laborSpending;
           const wasted = ws.stockWastage.filter((row) => row.sale_id === sale.id);
           const wastageLoss = wasted.reduce((sum, row) => sum + Number(row.quantity_pieces) * (ws.stock.get(row.purchase_id)?.coconutCostPerPiece ?? 0), 0);
           const margin = Number(sale.total_amount) - totalSpending - wastageLoss - saleExpenses;

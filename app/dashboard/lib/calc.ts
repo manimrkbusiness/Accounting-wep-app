@@ -1,4 +1,4 @@
-import type { CashEntry, Expense, ExpenseCategory, HuskColor, HuskSaleItem, ProcessingType, Purchase, PurchaseMode, Sale, SaleItem, StockEntry, StockEntryItem, StockWastage, WastageSale } from "./types";
+import type { CashEntry, Expense, ExpenseCategory, HarvestingEntry, HuskColor, HuskSaleItem, ProcessingType, Purchase, PurchaseMode, Sale, SaleItem, StockEntry, StockEntryItem, StockWastage, WastageSale } from "./types";
 import { cashKinds, expenseCategories } from "./types";
 import { toNumber } from "./format";
 
@@ -166,6 +166,33 @@ export function buildStockMap(purchases: Purchase[], saleItems: SaleItem[], stoc
 
 export function allocationCost(items: Array<{ purchase_id: number; quantity_pieces: number }>, stock: Map<number, StockInfo>) {
   return items.reduce((sum, item) => sum + Number(item.quantity_pieces) * (stock.get(item.purchase_id)?.coconutCostPerPiece ?? 0), 0);
+}
+
+/**
+ * Dehusking + harvesting wages the trader owes, totalled per purchase, from the expenses linked to a
+ * purchase directly or through its harvesting entries. This labour is the trader's own cost (paid to
+ * the work teams) and is NOT part of the farmer's coconut price — so it must be debited from the
+ * coconut margin, not left sitting in it as profit. It applies the same way to weight-based purchases
+ * (where the amount was also deducted from the farmer, yet the trader still pays the team) and to
+ * per-nut purchases (where the trader bears it directly).
+ */
+export function laborCostByPurchase(expenses: Expense[], harvestingEntries: HarvestingEntry[] = []) {
+  const harvestToPurchase = new Map<number, number>();
+  harvestingEntries.forEach((entry) => { if (entry.purchase_id != null) harvestToPurchase.set(entry.id, entry.purchase_id); });
+  const total = new Map<number, number>();
+  expenses.forEach((expense) => {
+    if (expense.category !== "dehusking_labor" && expense.category !== "harvesting_labor") return;
+    const purchaseId = expense.purchase_id ?? (expense.harvesting_entry_id != null ? harvestToPurchase.get(expense.harvesting_entry_id) : undefined);
+    if (purchaseId == null) return;
+    total.set(purchaseId, (total.get(purchaseId) ?? 0) + Number(expense.amount));
+  });
+  return total;
+}
+
+/** Per-piece dehusking/harvesting wage for a purchase (its labour total spread over the pieces bought). */
+export function laborPerPieceOf(purchaseId: number, laborTotal: Map<number, number>, purchaseById: Map<number, Purchase>) {
+  const pieces = Number(purchaseById.get(purchaseId)?.coconut_quantity) || 0;
+  return pieces > 0 ? (laborTotal.get(purchaseId) ?? 0) / pieces : 0;
 }
 
 // ---------------------------------------------------------------------------
