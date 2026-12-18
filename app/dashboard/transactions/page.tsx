@@ -72,9 +72,9 @@ export function LedgerView({ initialPreset = "month", heading, intro }: { initia
     <div className="stack">
       {heading ? <section className="welcome-band"><div><span className="eyebrow">Ledger</span><h2>{heading}</h2>{intro ? <p>{intro}</p> : null}</div></section> : null}
       <section className="metrics-grid wide">
-        <Metric icon={ArrowDownToLine} label="Money in" value={formatCurrency(moneyIn)} hint={range ? `${formatDate(range.from)} to ${formatDate(range.to)}` : "All time"} tone="positive" />
-        <Metric icon={ArrowUpFromLine} label="Money out" value={formatCurrency(moneyOut)} hint={`${periodTransactions.length} transactions in this period`} tone="negative" />
-        <Metric icon={Activity} label="Net movement" value={formatCurrency(moneyIn - moneyOut)} hint={`Today: in ${formatCurrency(todayIn)} · out ${formatCurrency(todayOut)}`} tone={moneyIn - moneyOut >= 0 ? "positive" : "negative"} />
+        <Metric icon={ArrowDownToLine} label="Credit" value={formatCurrency(moneyIn)} hint={range ? `${formatDate(range.from)} to ${formatDate(range.to)}` : "All time"} tone="positive" />
+        <Metric icon={ArrowUpFromLine} label="Debit" value={formatCurrency(moneyOut)} hint={`${periodTransactions.length} transactions in this period`} tone="negative" />
+        <Metric icon={Activity} label="Net balance" value={formatCurrency(moneyIn - moneyOut)} hint={`Today: in ${formatCurrency(todayIn)} · out ${formatCurrency(todayOut)}`} tone={moneyIn - moneyOut >= 0 ? "positive" : "negative"} />
         <Metric icon={Wallet} label={cash.tracked ? "Cash in hand" : "Net cash movement"} value={formatCurrency(cash.cashInHand)} hint={cash.tracked ? "All time, after every entry" : "Add opening cash in the cash book to track cash in hand"} />
       </section>
 
@@ -97,7 +97,7 @@ export function LedgerView({ initialPreset = "month", heading, intro }: { initia
           <label>Type<select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}><option value="">All types</option>{transactionKinds.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
           <label className="search-field">Search<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Farmer, buyer, worker, PUR-000012, note..." /></label>
         </div>
-        <div className="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Who</th><th>Reference</th><th>Method</th><th>Note</th><th>In</th><th>Out</th><th>Running net</th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Who</th><th>Reference</th><th>Method</th><th>Note</th><th>Credit</th><th>Debit</th><th>Net balance</th></tr></thead><tbody>
           {groupedRows.map((group) => <GroupRows key={group.date} group={group} runningByKey={runningByKey} />)}
         </tbody></table>{rows.length === 0 ? <EmptyState>No transactions match these filters.</EmptyState> : null}</div>
       </section>
