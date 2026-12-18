@@ -318,6 +318,8 @@ export type Expense = {
   description: string | null;
   /** Whether this wage/cost has actually been paid out to the team or vendor. */
   paid: boolean;
+  /** How much of this cost has been handed over so far (for part-payments). Outstanding = paid ? 0 : amount - paid_amount. */
+  paid_amount: number;
   paid_at: string | null;
   created_at: string;
 };

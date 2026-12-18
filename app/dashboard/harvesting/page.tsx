@@ -89,7 +89,7 @@ export default function HarvestingPage() {
     ws.clearFeedback();
     ws.setSaving(true);
     const paid = !expense.paid;
-    const { error } = await supabase.from("expenses").update({ paid, paid_at: paid ? new Date().toISOString() : null }).eq("id", expense.id).eq("trader_id", ws.session.user.id);
+    const { error } = await supabase.from("expenses").update({ paid, paid_at: paid ? new Date().toISOString() : null, paid_amount: paid ? Number(expense.amount) : 0 }).eq("id", expense.id).eq("trader_id", ws.session.user.id);
     ws.setSaving(false);
     if (error) { ws.fail(error.message); return; }
     ws.notify(paid ? "Harvesting team marked paid." : "Marked as pending.");

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../supabaseClient";
 import { useWorkspace } from "../../lib/workspace";
-import { sumBy } from "../../lib/calc";
+import { expenseOutstanding, sumBy } from "../../lib/calc";
 import { formatCurrency, formatDate, formatPurchaseId, getIndianPhoneValue, getStoredIndianPhone, isValidIndianPhone } from "../../lib/format";
 import { employeeRoles, expenseCategories, type EmployeeMember, type Expense } from "../../lib/types";
 import { EmptyState } from "../../components/ui";
@@ -67,14 +67,14 @@ export default function TeamDetailPage() {
     [ws.expenses, employeeId]
   );
   const total = sumBy(entries, (expense) => expense.amount);
-  const pending = sumBy(entries.filter((expense) => !expense.paid), (expense) => expense.amount);
-  const pendingEntries = entries.filter((expense) => !expense.paid);
+  const pendingEntries = entries.filter((expense) => expenseOutstanding(expense) > 0.005);
+  const pending = sumBy(pendingEntries, (expense) => expenseOutstanding(expense));
 
   async function setPaid(expense: Expense, paid: boolean) {
     if (!ws.session) return;
     ws.clearFeedback();
     ws.setSaving(true);
-    const { error } = await supabase.from("expenses").update({ paid, paid_at: paid ? new Date().toISOString() : null }).eq("id", expense.id).eq("trader_id", ws.session.user.id);
+    const { error } = await supabase.from("expenses").update({ paid, paid_at: paid ? new Date().toISOString() : null, paid_amount: paid ? Number(expense.amount) : 0 }).eq("id", expense.id).eq("trader_id", ws.session.user.id);
     ws.setSaving(false);
     if (error) { ws.fail(error.message); return; }
     ws.notify(paid ? "Marked as paid." : "Marked as pending.");
@@ -86,9 +86,12 @@ export default function TeamDetailPage() {
     if (!window.confirm(`Mark all ${pendingEntries.length} pending entries (${formatCurrency(pending)}) as paid?`)) return;
     ws.clearFeedback();
     ws.setSaving(true);
-    const { error } = await supabase.from("expenses").update({ paid: true, paid_at: new Date().toISOString() }).in("id", pendingEntries.map((e) => e.id)).eq("trader_id", ws.session.user.id);
+    const nowIso = new Date().toISOString();
+    for (const entry of pendingEntries) {
+      const { error } = await supabase.from("expenses").update({ paid: true, paid_at: nowIso, paid_amount: Number(entry.amount) }).eq("id", entry.id).eq("trader_id", ws.session.user.id);
+      if (error) { ws.setSaving(false); ws.fail(error.message); return; }
+    }
     ws.setSaving(false);
-    if (error) { ws.fail(error.message); return; }
     ws.notify(`${pendingEntries.length} entries marked as paid.`);
     await ws.refresh();
   }

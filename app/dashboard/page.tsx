@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, CalendarClock, CirclePlus, HandCoins, Package, Percent, Store, TrendingUp, Truck, Wallet } from "lucide-react";
 import { useWorkspace } from "./lib/workspace";
-import { purchaseOutstanding, saleOutstanding, summarizeFinancials } from "./lib/calc";
+import { expenseOutstanding, purchaseOutstanding, saleOutstanding, summarizeFinancials } from "./lib/calc";
 import { dueLabel, dueReminders, harvestReminders } from "./lib/reminders";
 import { defaultSettings } from "./components/CostSettingsPanel";
 import { formatCurrency, formatDate, today } from "./lib/format";
@@ -34,7 +34,7 @@ export default function DashboardPage() {
   const receivableCoconut = useMemo(() => ws.sales.filter((sale) => sale.sale_kind !== "husk").reduce((sum, sale) => sum + Math.max(saleOutstanding(sale, ws.cashEntries), 0), 0), [ws.sales, ws.cashEntries]);
   const receivableHusk = useMemo(() => ws.sales.filter((sale) => sale.sale_kind === "husk").reduce((sum, sale) => sum + Math.max(saleOutstanding(sale, ws.cashEntries), 0), 0), [ws.sales, ws.cashEntries]);
   const farmerPayable = useMemo(() => ws.purchases.reduce((sum, purchase) => sum + Math.max(purchaseOutstanding(purchase, ws.cashEntries), 0), 0), [ws.purchases, ws.cashEntries]);
-  const expensePayable = useMemo(() => ws.expenses.filter((expense) => !expense.paid).reduce((sum, expense) => sum + Number(expense.amount), 0), [ws.expenses]);
+  const expensePayable = useMemo(() => ws.expenses.reduce((sum, expense) => sum + expenseOutstanding(expense), 0), [ws.expenses]);
 
   // Farmers whose next harvest falls due within 3 days (or is overdue) — the next-few-days schedule.
   const upcomingHarvest = useMemo(() => dueReminders(harvestReminders(ws.farmers, ws.harvestingEntries, ws.settings ?? defaultSettings, today())), [ws.farmers, ws.harvestingEntries, ws.settings]);

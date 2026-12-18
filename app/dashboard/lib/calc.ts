@@ -336,6 +336,16 @@ export function sumBy<T>(items: T[], pick: (item: T) => number) {
   return items.reduce((sum, item) => sum + (Number(pick(item)) || 0), 0);
 }
 
+/**
+ * What is still owed on a single expense (wage, fuel, cost). A fully-paid expense owes nothing; an
+ * unpaid one owes its amount minus whatever has been part-paid so far. Resilient to the paid_amount
+ * column being absent (treated as 0) so paid rows always read as settled.
+ */
+export function expenseOutstanding(expense: { amount: number; paid: boolean; paid_amount?: number | null }) {
+  if (expense.paid) return 0;
+  return Math.max(Number(expense.amount) - Number(expense.paid_amount ?? 0), 0);
+}
+
 export function paidToFarmer(purchaseId: number, cashEntries: CashEntry[]) {
   return sumBy(cashEntries.filter((entry) => entry.kind === "farmer_payment" && entry.purchase_id === purchaseId), (entry) => Number(entry.amount));
 }
