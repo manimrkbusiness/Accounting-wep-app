@@ -7,7 +7,7 @@ import { CirclePlus } from "lucide-react";
 import { supabase } from "../../supabaseClient";
 import { useWorkspace } from "../lib/workspace";
 import { paidToFarmer, purchaseOutstanding, purchaseStatusWithout, statusForBalance } from "../lib/calc";
-import { formatCurrency, formatDate, formatNumber, formatPurchaseId, today, toNumber } from "../lib/format";
+import { formatAmountInput, formatCurrency, formatDate, formatNumber, formatPurchaseId, parseAmountInput, today, toNumber } from "../lib/format";
 import { cashMethods, type CashEntry, type CashMethod, type Farmer, type FarmerLocation, type Purchase } from "../lib/types";
 import { downloadPurchasePdf } from "../lib/pdf";
 import { farmerReceiptText, shareReceiptWhatsApp } from "../lib/receipt";
@@ -107,7 +107,9 @@ export default function PurchasesPage() {
   function openPayment(purchase: Purchase) {
     ws.clearFeedback();
     setPaymentFor(purchase.id);
-    setPaymentForm({ amount: String(Math.max(purchaseOutstanding(purchase, ws.cashEntries), 0).toFixed(2)), date: today(), method: "cash", description: "" });
+    // Prefill the full amount due, trimming a trailing ".00" / "0" so the field reads cleanly.
+    const amount = Math.max(purchaseOutstanding(purchase, ws.cashEntries), 0).toFixed(2).replace(/\.00$/, "").replace(/(\.\d)0$/, "$1");
+    setPaymentForm({ amount, date: today(), method: "cash", description: "" });
   }
 
   async function savePayment(purchase: Purchase) {
@@ -238,12 +240,16 @@ export default function PurchasesPage() {
                 <button role="menuitem" type="button" className="danger" disabled={ws.saving} onClick={() => { close(); deletePurchase(purchase); }}>Delete</button>
               </>}
             </RowMenu>
-            {paymentFor === purchase.id ? <div className="inline-form"><strong>Payment to {farmer?.name ?? "farmer"}</strong><div className="form-grid">
-              <label>Amount (INR)<input type="number" min="0" step="0.01" value={paymentForm.amount} onChange={(event) => setPaymentForm((form) => ({ ...form, amount: event.target.value }))} /></label>
+            {paymentFor === purchase.id ? (() => {
+              const payAmt = toNumber(paymentForm.amount);
+              const payRemaining = due - payAmt;
+              return <div className="inline-form"><strong>Payment to {farmer?.name ?? "farmer"}</strong><div className="form-grid">
+              <label>Amount (INR){payAmt > 0 ? (Math.abs(payRemaining) < 0.005 ? <span className="pay-hint ok">Clears the balance</span> : payRemaining > 0 ? <span className="pay-hint">{formatCurrency(payRemaining)} will still be due</span> : <span className="pay-hint over">{formatCurrency(Math.abs(payRemaining))} over the due</span>) : null}<input type="text" inputMode="decimal" value={formatAmountInput(paymentForm.amount)} onChange={(event) => setPaymentForm((form) => ({ ...form, amount: parseAmountInput(event.target.value) }))} /></label>
               <label>Date<input type="date" value={paymentForm.date} onChange={(event) => setPaymentForm((form) => ({ ...form, date: event.target.value }))} /></label>
               <label>Method<select value={paymentForm.method} onChange={(event) => setPaymentForm((form) => ({ ...form, method: event.target.value as CashMethod }))}>{cashMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}</select></label>
               <label>Note <span className="optional">Optional</span><input value={paymentForm.description} onChange={(event) => setPaymentForm((form) => ({ ...form, description: event.target.value }))} placeholder="Final settlement, part payment..." /></label>
-            </div><div className="row-actions"><button className="primary-button" disabled={ws.saving} onClick={() => savePayment(purchase)} type="button">Save payment</button><button className="link-button" onClick={() => setPaymentFor(null)} type="button">Cancel</button></div></div> : null}
+            </div><div className="row-actions"><button className="primary-button" disabled={ws.saving} onClick={() => savePayment(purchase)} type="button">Save payment</button><button className="link-button" onClick={() => setPaymentFor(null)} type="button">Cancel</button></div></div>;
+            })() : null}
             </td>
           </tr>;
         })}

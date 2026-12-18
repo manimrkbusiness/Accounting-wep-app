@@ -66,3 +66,27 @@ export function toNumber(value: string | number | null | undefined) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
 }
+
+/**
+ * Clean what a user types into a money field down to a plain numeric string: digits, one decimal
+ * point and at most two decimals. Keeps a trailing "." so they can keep typing. Store this value in
+ * state and pass it to toNumber() / the database — it has no commas.
+ */
+export function parseAmountInput(raw: string) {
+  let s = (raw ?? "").replace(/[^\d.]/g, "");
+  const dot = s.indexOf(".");
+  if (dot !== -1) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, "").slice(0, 2);
+  return s;
+}
+
+/**
+ * Turn the clean numeric string from parseAmountInput() into an Indian-grouped display value
+ * (e.g. "90000" -> "90,000", "121147.5" -> "1,21,147.5") for showing inside the input.
+ */
+export function formatAmountInput(clean: string) {
+  if (!clean) return "";
+  const [intPart, decPart] = clean.split(".");
+  const intNum = (intPart || "").replace(/^0+(?=\d)/, "") || "0";
+  const groupedInt = new Intl.NumberFormat("en-IN").format(Number(intNum));
+  return clean.includes(".") ? `${groupedInt}.${decPart ?? ""}` : groupedInt;
+}

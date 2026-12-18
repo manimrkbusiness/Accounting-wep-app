@@ -21,12 +21,45 @@ const navLabelKey: Record<string, string> = {
   "/dashboard/husk-purchases": "nav.huskPurchase",
   "/dashboard/husk-sales": "nav.huskSale",
   "/dashboard/farmers": "nav.farmers",
+  "/dashboard/reminders": "nav.reminders",
   "/dashboard/buyers": "nav.buyers",
   "/dashboard/team": "nav.team",
   "/dashboard/expenses": "nav.expenses",
   "/dashboard/transactions": "nav.transactions",
+  "/dashboard/pending": "nav.pending",
   "/dashboard/cash": "nav.cash",
+  "/dashboard/wastage": "nav.wastage",
   "/dashboard/settings": "nav.settings"
+};
+
+// Page subtitle (top bar) translation keys, keyed by the nav href.
+const navDescKey: Record<string, string> = {
+  "/dashboard": "nav.dashboard.desc",
+  "/dashboard/harvesting": "nav.harvesting.desc",
+  "/dashboard/purchases": "nav.purchases.desc",
+  "/dashboard/stock": "nav.stock.desc",
+  "/dashboard/sales": "nav.sales.desc",
+  "/dashboard/husk-purchases": "nav.huskPurchase.desc",
+  "/dashboard/husk-sales": "nav.huskSale.desc",
+  "/dashboard/farmers": "nav.farmers.desc",
+  "/dashboard/reminders": "nav.reminders.desc",
+  "/dashboard/buyers": "nav.buyers.desc",
+  "/dashboard/team": "nav.team.desc",
+  "/dashboard/expenses": "nav.expenses.desc",
+  "/dashboard/transactions": "nav.transactions.desc",
+  "/dashboard/pending": "nav.pending.desc",
+  "/dashboard/cash": "nav.cash.desc",
+  "/dashboard/wastage": "nav.wastage.desc",
+  "/dashboard/settings": "nav.settings.desc"
+};
+
+// Sub-pages (new-entry screens, account) carry their own label + subtitle translation keys.
+const subPageKey: Record<string, { label: string; desc: string }> = {
+  "/dashboard/purchases/new": { label: "sub.purchaseNew", desc: "sub.purchaseNew.desc" },
+  "/dashboard/sales/new": { label: "sub.saleNew", desc: "sub.saleNew.desc" },
+  "/dashboard/husk-sales/new": { label: "sub.huskSaleNew", desc: "sub.huskSaleNew.desc" },
+  "/dashboard/husk-purchases": { label: "nav.huskPurchase", desc: "nav.huskPurchase.desc" },
+  "/dashboard/account": { label: "sub.account", desc: "sub.account.desc" }
 };
 
 export const navItems: NavItem[] = [
@@ -97,10 +130,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const hasDraft = (item: NavItem) => Boolean(resumeTargets[item.href]) || (draftFormByHref[item.href] ? drafts.some((draft) => draft.form === draftFormByHref[item.href]) : false);
 
   if (status === "loading") {
-    return <main className="page-shell"><section className="auth-panel loading-panel"><span className="eyebrow">BizzTrack</span><h1>Loading workspace</h1><p>Connecting to your private trader records.</p></section></main>;
+    return <main className="page-shell"><section className="auth-panel loading-panel"><span className="eyebrow">BizzTrack</span><h1>{t("chrome.loadingWorkspace")}</h1><p>{t("chrome.loadingBody")}</p></section></main>;
   }
   if (status === "signed-out") {
-    return <main className="page-shell"><section className="auth-panel"><span className="eyebrow">BizzTrack</span><h1>Sign in required</h1><p>Sign in to open your private trader workspace.</p><a className="primary-button" href="/login">Go to sign in</a></section></main>;
+    return <main className="page-shell"><section className="auth-panel"><span className="eyebrow">BizzTrack</span><h1>{t("chrome.signInRequired")}</h1><p>{t("chrome.signInBody")}</p><a className="primary-button" href="/login">{t("chrome.goToSignIn")}</a></section></main>;
   }
   if (status === "no-profile") {
     return <main className="page-shell"><section className="auth-panel"><span className="eyebrow">BizzTrack</span><h1>Finish your profile first</h1><p>Choose your workspace type to continue.</p><a className="primary-button" href="/login">Continue</a></section></main>;
@@ -110,22 +143,25 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   const meta = pageMeta(pathname);
+  const sub = subPageKey[pathname];
+  const titleText = sub ? t(sub.label) : ("href" in meta && meta.href && navLabelKey[meta.href] ? t(navLabelKey[meta.href]) : meta.label);
+  const descText = sub ? t(sub.desc) : ("href" in meta && meta.href && navDescKey[meta.href] ? t(navDescKey[meta.href]) : meta.description);
 
   return (
     <main className="authenticated-shell v2-shell">
       <aside className="desktop-sidebar">
-        <div className="sidebar-brand"><div className="brand-lockup"><span className="brand-mark"><Sprout size={21} strokeWidth={2.4} aria-hidden="true" /></span><div><strong>BIZZTRACK</strong><span>Trader workspace</span></div></div></div>
+        <div className="sidebar-brand"><div className="brand-lockup"><span className="brand-mark"><Sprout size={21} strokeWidth={2.4} aria-hidden="true" /></span><div><strong>BIZZTRACK</strong><span>{t("chrome.traderWorkspace")}</span></div></div></div>
         <nav className="sidebar-nav" aria-label="Main navigation">
-          {navItems.map((item) => { const Icon = item.icon; const active = isActive(pathname, item.href); return <Link className={active ? "active" : ""} href={hrefFor(item)} key={item.href} aria-current={active ? "page" : undefined} title={hasDraft(item) ? "Opens your unsaved entry" : undefined}><Icon size={18} strokeWidth={2.2} aria-hidden="true" /><span>{navLabel(item)}</span>{hasDraft(item) ? <em className="nav-draft">Unsaved</em> : null}</Link>; })}
+          {navItems.map((item) => { const Icon = item.icon; const active = isActive(pathname, item.href); return <Link className={active ? "active" : ""} href={hrefFor(item)} key={item.href} aria-current={active ? "page" : undefined} title={hasDraft(item) ? t("chrome.opensUnsaved") : undefined}><Icon size={18} strokeWidth={2.2} aria-hidden="true" /><span>{navLabel(item)}</span>{hasDraft(item) ? <em className="nav-draft">{t("chrome.unsaved")}</em> : null}</Link>; })}
         </nav>
-        <div className="sidebar-account" style={{ display: "grid", gap: 8 }}><div style={{ display: "grid", gap: 2, minWidth: 0 }}><span className="eyebrow">Signed in as</span><strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile?.business_name || profile?.full_name}</strong><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile?.email}</span></div><Link href="/dashboard/account" style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "9px 12px", borderRadius: 9, border: "1px solid var(--line-strong)", color: "inherit", fontWeight: 600, fontSize: "0.85rem", textDecoration: "none" }}><UserCog size={16} strokeWidth={2.2} aria-hidden="true" />Account &amp; settings</Link></div>
-        <button className="secondary-button sidebar-signout" onClick={() => void signOut()} type="button"><LogOut size={17} strokeWidth={2.2} aria-hidden="true" />Sign out</button>
+        <div className="sidebar-account" style={{ display: "grid", gap: 8 }}><div style={{ display: "grid", gap: 2, minWidth: 0 }}><span className="eyebrow">{t("chrome.signedInAs")}</span><strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile?.business_name || profile?.full_name}</strong><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile?.email}</span></div><Link href="/dashboard/account" style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "9px 12px", borderRadius: 9, border: "1px solid var(--line-strong)", color: "inherit", fontWeight: 600, fontSize: "0.85rem", textDecoration: "none" }}><UserCog size={16} strokeWidth={2.2} aria-hidden="true" />{t("chrome.accountSettings")}</Link></div>
+        <button className="secondary-button sidebar-signout" onClick={() => void signOut()} type="button"><LogOut size={17} strokeWidth={2.2} aria-hidden="true" />{t("chrome.signOut")}</button>
       </aside>
 
       <section className="app-main">
         <header className="topbar">
-          <div><span className="eyebrow">BizzTrack</span><h1>{"href" in meta && meta.href && navLabelKey[meta.href] ? t(navLabelKey[meta.href]) : meta.label}</h1><p>{meta.description}</p></div>
-          <div className="topbar-actions" style={{ display: "flex", alignItems: "center", gap: 10 }}><NotificationsBell /><button className="secondary-button topbar-signout" onClick={() => void signOut()} type="button">Sign out</button></div>
+          <div><span className="eyebrow">BizzTrack</span><h1>{titleText}</h1><p>{descText}</p></div>
+          <div className="topbar-actions" style={{ display: "flex", alignItems: "center", gap: 10 }}><NotificationsBell /><button className="secondary-button topbar-signout" onClick={() => void signOut()} type="button">{t("chrome.signOut")}</button></div>
         </header>
         <nav className="mobile-section-nav" aria-label="Mobile navigation">
           {navItems.map((item) => { const Icon = item.icon; const active = isActive(pathname, item.href); return <Link className={active ? "active" : ""} href={hrefFor(item)} key={item.href} aria-current={active ? "page" : undefined}><Icon size={16} strokeWidth={2.2} aria-hidden="true" /><span>{navLabel(item)}</span>{hasDraft(item) ? <em className="nav-draft">•</em> : null}</Link>; })}

@@ -2391,6 +2391,20 @@ td > .muted-text {
   gap: 12px;
 }
 
+/* Small inline caption beside the "Amount (INR)" label showing what will still be due. */
+.pay-hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  margin-left: 6px;
+  color: var(--muted);
+}
+.pay-hint.ok {
+  color: var(--green);
+}
+.pay-hint.over {
+  color: var(--danger);
+}
+
 .chip-row {
   display: flex;
   flex-wrap: wrap;
