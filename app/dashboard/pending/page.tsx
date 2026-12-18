@@ -6,6 +6,7 @@ import { ArrowDownLeft, ArrowUpRight, HandCoins } from "lucide-react";
 import { supabase } from "../../supabaseClient";
 import { useWorkspace } from "../lib/workspace";
 import { expenseOutstanding, purchaseOutstanding, saleOutstanding, statusForBalance } from "../lib/calc";
+import { setExpensePaid } from "../lib/expenses";
 import { formatAmountInput, formatCurrency, formatDate, formatPurchaseId, formatSaleId, parseAmountInput, today, toNumber } from "../lib/format";
 import { cashMethods, expenseCategories, type CashMethod, type Expense, type LaborAdvance, type Purchase, type Sale } from "../lib/types";
 import { EmptyState, Panel } from "../components/ui";
@@ -157,7 +158,13 @@ export default function PendingPaymentsPage() {
     ws.clearFeedback();
     ws.setSaving(true);
     const traderId = ws.session.user.id;
-    const { error } = await supabase.from("expenses").update({ paid_amount: nowPaid ? wageTotal : newPaidAmount, paid: nowPaid, paid_at: nowPaid ? new Date().toISOString() : null }).eq("id", expense.id).eq("trader_id", traderId);
+    const { error, degraded } = await setExpensePaid(traderId, expense.id, { paid_amount: nowPaid ? wageTotal : newPaidAmount, paid: nowPaid, paid_at: nowPaid ? new Date().toISOString() : null });
+    if (!error && degraded && !nowPaid) {
+      // The paid_amount column isn't there yet, so a part-payment can't be recorded — leave the wage unchanged.
+      ws.setSaving(false);
+      ws.fail("Part-payments need the latest database update applied first. The wage is unchanged — pay the full amount, or run the paid_amount update.");
+      return;
+    }
     if (!error && excess > 0.005 && expense.employee_id) {
       // Money over the wage is an advance to this team — recoverable, not a business cost.
       await supabase.from("labor_advances").insert({ trader_id: traderId, employee_id: expense.employee_id, amount: excess, note: `Extra over wage${expenseLink(expense) ? ` (${expenseLink(expense)})` : ""}`, advance_date: payForm.date });
@@ -214,7 +221,7 @@ export default function PendingPaymentsPage() {
     const nowIso = new Date().toISOString();
     for (const expense of items) {
       // Fully settle each: paid flag on, paid_amount = full amount (clears any part-payment too).
-      const { error } = await supabase.from("expenses").update({ paid: true, paid_amount: Number(expense.amount), paid_at: nowIso }).eq("id", expense.id).eq("trader_id", ws.session.user.id);
+      const { error } = await setExpensePaid(ws.session.user.id, expense.id, { paid: true, paid_amount: Number(expense.amount), paid_at: nowIso });
       if (error) { ws.setSaving(false); ws.fail(error.message); return; }
     }
     ws.setSaving(false);
@@ -292,6 +299,8 @@ export default function PendingPaymentsPage() {
     return expense.description ?? "—";
   };
   const expenseLink = (expense: Expense) => expense.purchase_id ? formatPurchaseId(expense.purchase_id) : expense.sale_id ? formatSaleId(expense.sale_id) : "";
+  // Where to see this wage/cost's history and undo or edit a payment: the team's page for a wage, else the expenses list.
+  const expenseHistoryHref = (expense: Expense) => expense.employee_id ? `/dashboard/team/${expense.employee_id}` : "/dashboard/expenses";
 
   // A compact inline "record a payment" form, shared by buyer receipts, farmer payments and wages.
   // Shows the amount with commas as you type, and a small hint of what will still be owed (or, for a
@@ -341,7 +350,7 @@ export default function PendingPaymentsPage() {
             return <div className="pending-group" key={key}>
               <button className="pending-group-head" onClick={() => toggle(key)} type="button"><span className="pending-caret" aria-hidden="true">{open === key ? "▾" : "▸"}</span><span className="pending-name"><strong>{ws.buyerById.get(group.buyerId)?.name ?? "Buyer"}</strong><span className="muted-text">{group.sales.length} sale{group.sales.length > 1 ? "s" : ""}</span></span><strong className="positive">{formatCurrency(group.total)}</strong></button>
               {open === key ? <div className="pending-rows">{group.sales.map(({ sale, due }) => <div className="pending-row" key={sale.id}>
-                <div className="pending-row-main"><Link href="/dashboard/sales" className="chip">{formatSaleId(sale.id)}</Link><span className="muted-text">{sale.sale_kind === "husk" ? "Husk" : "Coconut"} · {formatDate(sale.sale_date)}</span></div>
+                <div className="pending-row-main"><Link href="/dashboard/sales" className="chip">{formatSaleId(sale.id)}</Link><span className="muted-text">{sale.sale_kind === "husk" ? "Husk" : "Coconut"} · {formatDate(sale.sale_date)}</span><Link href="/dashboard/sales" className="link-button">See history</Link></div>
                 <span className="positive">{formatCurrency(due)}</span>
                 {pay?.type === "buyer" && pay.sale.id === sale.id ? null : <button className="primary-button" onClick={() => startPay({ type: "buyer", sale }, due)} type="button">Receive</button>}
                 {pay?.type === "buyer" && pay.sale.id === sale.id ? payFormRow({ type: "buyer", sale }, () => receiveBuyer(sale)) : null}
@@ -358,7 +367,7 @@ export default function PendingPaymentsPage() {
               return <div className="pending-group" key={key}>
                 <button className="pending-group-head" onClick={() => toggle(key)} type="button"><span className="pending-caret" aria-hidden="true">{open === key ? "▾" : "▸"}</span><span className="pending-name"><strong>{ws.farmerById.get(group.farmerId)?.name ?? "Farmer"}</strong><span className="muted-text">{group.purchases.length} purchase{group.purchases.length > 1 ? "s" : ""}</span></span><strong className="balance-cell">{formatCurrency(group.total)}</strong></button>
                 {open === key ? <div className="pending-rows">{group.purchases.map(({ purchase, due }) => <div className="pending-row" key={purchase.id}>
-                  <div className="pending-row-main"><Link href="/dashboard/purchases" className="chip">{formatPurchaseId(purchase.id)}</Link><span className="muted-text">{formatDate(purchase.trade_date)}</span></div>
+                  <div className="pending-row-main"><Link href="/dashboard/purchases" className="chip">{formatPurchaseId(purchase.id)}</Link><span className="muted-text">{formatDate(purchase.trade_date)}</span><Link href="/dashboard/purchases" className="link-button">See history</Link></div>
                   <span className="balance-cell">{formatCurrency(due)}</span>
                   {pay?.type === "farmer" && pay.purchase.id === purchase.id ? null : <button className="primary-button" onClick={() => startPay({ type: "farmer", purchase }, due)} type="button">Pay</button>}
                   {pay?.type === "farmer" && pay.purchase.id === purchase.id ? payFormRow({ type: "farmer", purchase }, () => payFarmer(purchase)) : null}
@@ -433,7 +442,7 @@ export default function PendingPaymentsPage() {
           const partlyPaid = !expense.paid && Number(expense.paid_amount ?? 0) > 0.005;
           const payingThis = pay?.type === "wage" && pay.expense.id === expense.id;
           return <div className="pending-row" key={expense.id}>
-            <div className="pending-row-main"><strong>{expenseWho(expense)}</strong><span className="muted-text">{detail}{partlyPaid ? ` · paid ${formatCurrency(Number(expense.paid_amount))} of ${formatCurrency(Number(expense.amount))}` : ""}</span></div>
+            <div className="pending-row-main"><strong>{expenseWho(expense)}</strong><span className="muted-text">{detail}{partlyPaid ? ` · paid ${formatCurrency(Number(expense.paid_amount))} of ${formatCurrency(Number(expense.amount))}` : ""}</span><Link href={expenseHistoryHref(expense)} className="link-button">See history</Link></div>
             <span className="balance-cell">{formatCurrency(outstanding)}</span>
             {payingThis || advanceRow === expense.id ? null : <button className="primary-button" disabled={ws.saving} onClick={() => startPay({ type: "wage", expense }, outstanding)} type="button">Pay</button>}
             {canAdvance && !payingThis && advanceRow !== expense.id ? <button className="secondary-button" disabled={ws.saving} onClick={() => startGive(expense.employee_id as number, expense.id)} type="button">+ Advance</button> : null}

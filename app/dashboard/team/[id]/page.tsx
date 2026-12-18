@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { supabase } from "../../../supabaseClient";
 import { useWorkspace } from "../../lib/workspace";
 import { expenseOutstanding, sumBy } from "../../lib/calc";
+import { setExpensePaid } from "../../lib/expenses";
 import { formatCurrency, formatDate, formatPurchaseId, getIndianPhoneValue, getStoredIndianPhone, isValidIndianPhone } from "../../lib/format";
 import { employeeRoles, expenseCategories, type EmployeeMember, type Expense } from "../../lib/types";
 import { EmptyState } from "../../components/ui";
@@ -74,7 +75,7 @@ export default function TeamDetailPage() {
     if (!ws.session) return;
     ws.clearFeedback();
     ws.setSaving(true);
-    const { error } = await supabase.from("expenses").update({ paid, paid_at: paid ? new Date().toISOString() : null, paid_amount: paid ? Number(expense.amount) : 0 }).eq("id", expense.id).eq("trader_id", ws.session.user.id);
+    const { error } = await setExpensePaid(ws.session.user.id, expense.id, { paid, paid_at: paid ? new Date().toISOString() : null, paid_amount: paid ? Number(expense.amount) : 0 });
     ws.setSaving(false);
     if (error) { ws.fail(error.message); return; }
     ws.notify(paid ? "Marked as paid." : "Marked as pending.");
@@ -88,7 +89,7 @@ export default function TeamDetailPage() {
     ws.setSaving(true);
     const nowIso = new Date().toISOString();
     for (const entry of pendingEntries) {
-      const { error } = await supabase.from("expenses").update({ paid: true, paid_at: nowIso, paid_amount: Number(entry.amount) }).eq("id", entry.id).eq("trader_id", ws.session.user.id);
+      const { error } = await setExpensePaid(ws.session.user.id, entry.id, { paid: true, paid_at: nowIso, paid_amount: Number(entry.amount) });
       if (error) { ws.setSaving(false); ws.fail(error.message); return; }
     }
     ws.setSaving(false);

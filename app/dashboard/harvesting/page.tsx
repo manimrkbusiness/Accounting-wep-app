@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
 import { supabase } from "../../supabaseClient";
+import { setExpensePaid } from "../lib/expenses";
 import { useWorkspace } from "../lib/workspace";
 import { inRange } from "../lib/calc";
 import { formatCurrency, formatDate, formatNumber, formatPurchaseId, today, toNumber } from "../lib/format";
@@ -89,7 +90,7 @@ export default function HarvestingPage() {
     ws.clearFeedback();
     ws.setSaving(true);
     const paid = !expense.paid;
-    const { error } = await supabase.from("expenses").update({ paid, paid_at: paid ? new Date().toISOString() : null, paid_amount: paid ? Number(expense.amount) : 0 }).eq("id", expense.id).eq("trader_id", ws.session.user.id);
+    const { error } = await setExpensePaid(ws.session.user.id, expense.id, { paid, paid_at: paid ? new Date().toISOString() : null, paid_amount: paid ? Number(expense.amount) : 0 });
     ws.setSaving(false);
     if (error) { ws.fail(error.message); return; }
     ws.notify(paid ? "Harvesting team marked paid." : "Marked as pending.");
